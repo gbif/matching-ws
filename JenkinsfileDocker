@@ -29,19 +29,32 @@ pipeline {
         stage('Maven build matching-ws') {
             steps {
                 script {
-                    sh 'git fetch --tags'
+                    if (params.GIT_BRANCH == 'master') {
+                        // master builds its latest release
+                        sh 'git fetch --tags'
+                        env.MATCHING_WS_VERSION = sh(
+                            script: 'git describe --tags --abbrev=0',
+                            returnStdout: true
+                        ).trim()
+                        sh "git checkout '${env.MATCHING_WS_VERSION}'"
+                    } else {
+                        // any other branch builds its head, not a release.
+                        // Checked out explicitly, as the job may have loaded this file from another branch
+                        sh "git fetch origin '+refs/heads/${params.GIT_BRANCH}:refs/remotes/origin/${params.GIT_BRANCH}'"
+                        sh "git checkout --detach 'origin/${params.GIT_BRANCH}'"
+                    }
 
-                    env.MATCHING_WS_VERSION = sh(
-                        script: 'git describe --tags --abbrev=0',
-                        returnStdout: true
-                    ).trim()
+                    echo "Building ${params.GIT_BRANCH} at " + sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    sh 'mvn clean install'
 
-                    echo "Building version: ${env.MATCHING_WS_VERSION}"
-
-                    sh """
-                        git checkout '${env.MATCHING_WS_VERSION}'
-                        mvn clean install
-                    """
+                    if (params.GIT_BRANCH != 'master') {
+                        // the pom version of the built jar, e.g. 1.0.16-SNAPSHOT
+                        env.MATCHING_WS_VERSION = sh(
+                            script: 'basename target/matching-ws-*-exec.jar -exec.jar',
+                            returnStdout: true
+                        ).trim() - 'matching-ws-'
+                    }
+                    echo "Built version ${env.MATCHING_WS_VERSION}"
                 }
             }
         }
@@ -105,7 +118,7 @@ pipeline {
                       sh "docker push docker.gbif.org/matching-ws:${FULL_TAG}"
 
                       // Tag and push the latest version if required
-                      if (env.DOCKER_TAG_LATEST) {
+                      if (params.DOCKER_TAG_LATEST) {
                           sh "docker tag docker.gbif.org/matching-ws:${FULL_TAG} docker.gbif.org/matching-ws:${DOCKER_TAG}-${PLATFORM}-latest"
                           sh "docker push docker.gbif.org/matching-ws:${DOCKER_TAG}-${PLATFORM}-latest"
                           sh "docker tag docker.gbif.org/matching-ws:${DOCKER_TAG}-${PLATFORM}-latest docker.gbif.org/matching-ws:${DOCKER_TAG}-latest"
@@ -129,7 +142,7 @@ pipeline {
                       sh "docker buildx build --no-cache -f Dockerfile --platform linux/${PLATFORM} --build-arg APP_VERSION=${env.MATCHING_WS_VERSION} --build-arg INDEX_BUILD_PATH=index-build -t docker.gbif.org/matching-ws:${FULL_TAG} --push ."
 
                       // Tag and push the latest version if required
-                      if (env.DOCKER_TAG_LATEST) {
+                      if (params.DOCKER_TAG_LATEST) {
                           sh "docker buildx imagetools create -t docker.gbif.org/matching-ws:${DOCKER_TAG}-${PLATFORM}-latest docker.gbif.org/matching-ws:${FULL_TAG}"
                       }
                   }
