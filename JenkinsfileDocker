@@ -20,7 +20,7 @@ pipeline {
         string(name: 'CLB_IUCN_DATASET_ID', defaultValue: '53131', description: 'Checklistbank dataset ID for IUCN')
         string(name: 'CLB_IDENTIFIER_DATASET_IDS', defaultValue: '2011', description: 'Comma separated list of Checklistbank dataset IDs. Defaults to WoRMS (2011)')
         string(name: 'EXTRA_RUN_ARGS', defaultValue: '', description: 'Additional run args for docker')
-        string(name: 'JVM_OPTIONS', defaultValue: '-Xmx8g', description: 'JVM options for building the index. The tree of the checklist is held in memory, COL XR needs several GB')
+        string(name: 'JVM_OPTIONS', defaultValue: '-Xmx2g -Xmx1g', description: 'JVM options for docker')
         string(name: 'DOCKER_TAG', defaultValue: 'worms', description: 'The docker tag to use')
         booleanParam(name: 'DOCKER_TAG_LATEST', defaultValue: true, description: 'Whether to great latest tag')
     }
