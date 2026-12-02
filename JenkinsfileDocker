@@ -37,12 +37,8 @@ pipeline {
                             returnStdout: true
                         ).trim()
                         sh "git checkout '${env.MATCHING_WS_VERSION}'"
-                    } else {
-                        // any other branch builds its head, not a release.
-                        // Checked out explicitly, as the job may have loaded this file from another branch
-                        sh "git fetch origin '+refs/heads/${params.GIT_BRANCH}:refs/remotes/origin/${params.GIT_BRANCH}'"
-                        sh "git checkout --detach 'origin/${params.GIT_BRANCH}'"
                     }
+                    // any other branch builds its head, as checked out by the job with the GIT_BRANCH branch specifier
 
                     echo "Building ${params.GIT_BRANCH} at " + sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
                     sh 'mvn clean install'
