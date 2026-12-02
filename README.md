@@ -149,6 +149,29 @@ docker run \
 matching-local-build:latest
 ```
 
+### Jenkins jobs
+
+Images are built and deployed on [builds.gbif.org](https://builds.gbif.org/view/MatchingWS/):
+
+- `matching-ws-docker-build` ([JenkinsfileDocker](JenkinsfileDocker)) builds the jar, generates the index
+  for one ChecklistBank dataset and pushes the image to docker.gbif.org. `master` builds its latest release,
+  any other branch builds its head.
+- `matching-ws-deploy` ([JenkinsfileDeploy](JenkinsfileDeploy)) takes a GBIF `ENVIRONMENT` and a `DATASET`.
+  It optionally builds the image through `matching-ws-docker-build`, then runs the freestyle job
+  `deploy-<env>-<dataset>`. Prod runs ask for confirmation first.
+
+The environment decides the code branch, and the branch decides the image tag:
+
+| Environment | Branch | Image |
+|---|---|---|
+| dev, lab | `dev` head | `matching-ws:<dataset>-dev-latest` |
+| test, prod | latest `master` release | `matching-ws:<dataset>-latest` |
+
+The deploy jobs deploy the version named for their matching-ws instance in gbif-configuration's
+`environments/<env>/services.yml`, which therefore has to name the same tag. xcol has deploy jobs for all four
+environments. gbif-backbone, xcolrc and worms only have one for test. A new deploy job also needs its
+environment added to that dataset's `envs` in JenkinsfileDeploy.
+
 
 ## Running docker image
 

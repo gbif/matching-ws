@@ -1,0 +1,130 @@
+// Builds the docker image of one dataset and deploys it to one GBIF environment.
+//
+// The code branch follows the environment and names the image tag:
+//   dev, lab   -> head of the dev branch,      docker.gbif.org/matching-ws:<dataset>-dev-latest
+//   test, prod -> latest release from master,  docker.gbif.org/matching-ws:<dataset>-latest
+//
+// The deploy itself is done by the freestyle job deploy-<env>-<dataset> (GBIF deploy plugin), which deploys the
+// version named for the matching-ws instance in gbif-configuration environments/<env>/services.yml.
+// That entry has to name the same tag, otherwise the job deploys the plugin's default <instance>-latest.
+
+def BRANCHES = [dev: 'dev', lab: 'dev', test: 'master', prod: 'master']
+
+// envs: the environments that have a deploy-<env>-<dataset> job.
+// Datasets without a clbDatasetId take theirs from the DATASET_KEY parameter.
+def DATASETS = [
+    'gbif-backbone': [
+        envs: ['test'],
+        clbDatasetId: '53147',
+        identifierDatasetIds: '2006,2011,2144,2041,7888',
+        gbifDatasetKey: 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c'
+    ],
+    'xcolrc': [
+        envs: ['test'],
+        identifierDatasetIds: '2011',
+        gbifDatasetKey: '7ddf754f-d193-4cc9-b351-99906754a03b'
+    ],
+    'xcol': [
+        envs: ['dev', 'lab', 'test', 'prod'],
+        identifierDatasetIds: '2006,2011,2144,2041,7888,53147,314569',
+        gbifDatasetKey: '7ddf754f-d193-4cc9-b351-99906754a03b'
+    ],
+    'worms': [
+        envs: ['test'],
+        clbDatasetId: '2011',
+        identifierDatasetIds: '',
+        gbifDatasetKey: '2d59e5db-57ad-41ff-97d6-11f5fb264527'
+    ]
+]
+
+def DS
+def CLB_DATASET_ID
+def BRANCH
+def DOCKER_TAG
+def DEPLOY_JOB
+
+pipeline {
+    // only triggers other jobs, so no executor sits idle during the index build or the prod confirmation
+    agent none
+    parameters {
+        choice(name: 'ENVIRONMENT', choices: ['test', 'dev', 'lab', 'prod'],
+               description: 'GBIF environment to deploy to. dev and lab run the head of the dev branch as image <dataset>-dev-latest, test and prod the latest master release as <dataset>-latest. Only xcol can go to all four, the other datasets to test only.')
+        choice(name: 'DATASET', choices: ['gbif-backbone', 'xcolrc', 'xcol', 'worms'],
+               description: 'Which dataset to build and deploy')
+        booleanParam(name: 'BUILD_IMAGE', defaultValue: true,
+                     description: 'Whether to build the docker image first. Off: redeploy the image already tagged for this environment')
+        string(name: 'DATASET_KEY', defaultValue: '',
+               description: 'The ChecklistBank dataset key to use. Required to build xcol and xcolrc')
+    }
+    stages {
+        stage('Set environment') {
+            steps {
+                script {
+                    if (!params.ENVIRONMENT) {
+                        error 'The parameters were only just registered from JenkinsfileDeploy. Run the job again.'
+                    }
+                    DS = DATASETS[params.DATASET]
+                    if (DS == null) {
+                        error "Unsupported DATASET ${params.DATASET}. Expected one of ${DATASETS.keySet()}"
+                    }
+                    if (!DS.envs.contains(params.ENVIRONMENT)) {
+                        error "${params.DATASET} can only be deployed to ${DS.envs}: there is no deploy-${params.ENVIRONMENT}-${params.DATASET} job"
+                    }
+                    CLB_DATASET_ID = DS.clbDatasetId ?: params.DATASET_KEY
+                    if (params.BUILD_IMAGE && !CLB_DATASET_ID) {
+                        error "DATASET_KEY is required to build ${params.DATASET}"
+                    }
+                    BRANCH = BRANCHES[params.ENVIRONMENT]
+                    DOCKER_TAG = BRANCH == 'master' ? params.DATASET : "${params.DATASET}-${BRANCH}"
+                    DEPLOY_JOB = "deploy-${params.ENVIRONMENT}-${params.DATASET}"
+
+                    currentBuild.description = "${params.ENVIRONMENT} ${params.DATASET} ${DOCKER_TAG}-latest"
+                    echo "Environment ${params.ENVIRONMENT}, dataset ${params.DATASET}, branch ${BRANCH}, image ${DOCKER_TAG}-latest, deploy job ${DEPLOY_JOB}"
+                }
+            }
+        }
+
+        stage('Confirm prod') {
+            when {
+                expression { params.ENVIRONMENT == 'prod' }
+            }
+            options {
+                timeout(time: 1, unit: 'HOURS')
+            }
+            steps {
+                script {
+                    def what = params.BUILD_IMAGE ? 'Build and deploy' : 'Deploy'
+                    input message: "${what} ${params.DATASET} (${DOCKER_TAG}-latest) to PROD?", ok: 'Go'
+                }
+            }
+        }
+
+        stage('Build Docker Image') {
+            when {
+                expression { params.BUILD_IMAGE }
+            }
+            steps {
+                script {
+                    build job: 'matching-ws-docker-build', parameters: [
+                        string(name: 'GIT_BRANCH', value: BRANCH),
+                        string(name: 'CLB_DATASET_ID', value: CLB_DATASET_ID),
+                        string(name: 'GBIF_DATASET_KEY', value: DS.gbifDatasetKey),
+                        string(name: 'CLB_IDENTIFIER_DATASET_IDS', value: DS.identifierDatasetIds),
+                        string(name: 'DOCKER_TAG', value: DOCKER_TAG),
+                        // the deploy jobs deploy the -latest tag
+                        booleanParam(name: 'DOCKER_TAG_LATEST', value: true)
+                    ]
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                script {
+                    // no parameters: the deploy jobs define none
+                    build job: DEPLOY_JOB
+                }
+            }
+        }
+    }
+}
