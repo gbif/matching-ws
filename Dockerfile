@@ -44,7 +44,7 @@ EXPOSE $SERVER_PORT $SERVER_ADMIN_PORT
 
 USER $USER
 
-CMD java $JVM_OPTIONS \
+CMD exec java $JVM_OPTIONS \
     --enable-native-access=ALL-UNNAMED \
     --add-opens=java.base/java.lang=ALL-UNNAMED \
     --add-opens=java.base/java.lang.reflect=ALL-UNNAMED \
@@ -58,6 +58,7 @@ CMD java $JVM_OPTIONS \
     --spring.config.additional-location=/tmp/timestamp.properties \
     --spring.config.location=optional:$CONF_DIR/application.yml \
     --spring.cloud.bootstrap.location=optional:$CONF_DIR/bootstrap.yml \
+    --spring.boot.admin.client.auto-deregistration=true \
     --spring.boot.admin.client.instance.service-base-url=$SERVICE_BASE_URL \
     --spring.cloud.zookeeper.discovery.metadata.httpPort=$ZK_SERVER_PORT \
     --spring.cloud.zookeeper.discovery.metadata.timestamp=$ZK_TIMESTAMP \
