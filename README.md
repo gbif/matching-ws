@@ -158,7 +158,7 @@ Images are built and deployed on [builds.gbif.org](https://builds.gbif.org/view/
   any other branch builds its head.
 - `matching-ws-deploy` ([JenkinsfileDeploy](JenkinsfileDeploy)) takes a GBIF `ENVIRONMENT` and a `DATASET`.
   It optionally builds the image through `matching-ws-docker-build`, then runs the freestyle job
-  `deploy-<env>-<dataset>`. Prod runs ask for confirmation first.
+  `matching-ws-deploy-<env>-<dataset>`. Prod runs ask for confirmation first.
 
 The environment decides the code branch, and the branch decides the image tag:
 
